@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI IFC Auditor</title>
+<style>
+  :root{
+    --bg:#070a13; --surface:#111827; --surface2:#0c1120; --surface3:#171f33;
+    --line:#232c44; --line2:#1a2337;
+    --ink:#eef2fb; --dim:#98a7c7; --muted:#5f6f92;
+    --ai:#5b8cff; --ai2:#8b6bff; --ai-t:rgba(91,140,255,.14); --slate:#4c5b7d;
+    --fail:#ff5c56; --fail-t:rgba(255,92,86,.14);
+    --warn:#ffab3d; --warn-t:rgba(255,171,61,.14);
+    --ok:#33d17e; --ok-t:rgba(51,209,126,.14);
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"Cascadia Code","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+    --shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  .page{display:none}
+  .page.active{display:block;animation:fade .3s ease}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+    background:
+      radial-gradient(680px 460px at 10% -8%, rgba(91,140,255,.17), transparent 60%),
+      radial-gradient(620px 460px at 94% 4%, rgba(139,107,255,.13), transparent 60%),
+      var(--bg)}
+  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+    background-image:radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size:26px 26px}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  a{color:var(--ai)}
+  h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
+  .mono{font-family:var(--mono)}
+
+  /* ---------- masthead ---------- */
+  header.top{position:sticky;top:0;z-index:20;background:rgba(9,12,22,.72);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line2)}
+  .top .wrap{padding-top:16px;padding-bottom:16px}
+  .brandrow{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--ai),var(--ai2));
+    display:grid;place-items:center;flex:none;box-shadow:0 4px 18px rgba(91,140,255,.4)}
+  .logo svg{width:20px;height:20px}
+  .brand .name{font-size:16.5px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+  .brand .sub{font-size:11px;color:var(--muted);font-family:var(--mono);letter-spacing:.03em}
+  .poc{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.09em;
+    color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:var(--surface)}
+
+  .secnav{display:flex;gap:24px;flex-wrap:wrap}
+  .secnav a{color:var(--dim);text-decoration:none;font-size:13px;font-weight:600;
+    padding:4px 2px;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+  .secnav a:hover{color:var(--ink)}
+  .secnav a.active{color:var(--ai);border-bottom-color:var(--ai)}
+
+  /* ---------- hero ---------- */
+  .hero{padding:64px 0 42px}
+  .hero .wrap{max-width:1120px}
+  .eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--ai);font-weight:700;display:inline-flex;align-items:center;gap:9px;
+    background:var(--ai-t);border:1px solid rgba(91,140,255,.28);border-radius:999px;padding:6px 13px 6px 10px}
+  .eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ai);display:inline-block;
+    box-shadow:0 0 0 3px rgba(91,140,255,.25)}
+  h1.head{font-size:clamp(30px,4.4vw,48px);font-weight:800;letter-spacing:-.02em;margin:20px 0 14px;max-width:19ch;color:var(--ink)}
+  h1.head em{font-style:normal;background:linear-gradient(100deg,var(--ai),var(--ai2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{font-size:17px;color:var(--dim);max-width:62ch;margin:0 0 30px}
+
+  .valuegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .vcard{background:linear-gradient(160deg,var(--surface),var(--surface2));border:1px solid var(--line);
+    border-radius:14px;padding:18px;box-shadow:var(--shadow);transition:transform .2s,border-color .2s}
+  .vcard:hover{transform:translateY(-2px);border-color:rgba(91,140,255,.35)}
+  .vcard .vh{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .vcard .vi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;border:1px solid}
+  .vcard .vi svg{width:17px;height:17px}
+  .vcard .vt{font-weight:700;font-size:14.5px;color:var(--ink)}
+  .vcard p{margin:0;font-size:13px;color:var(--dim);line-height:1.55}
+  .vi.money{background:var(--ok-t);color:var(--ok);border-color:rgba(51,209,126,.3)}
+  .vi.time{background:var(--ai-t);color:var(--ai);border-color:rgba(91,140,255,.3)}
+  .vi.effort{background:var(--warn-t);color:var(--warn);border-color:rgba(255,171,61,.3)}
+  .curve{margin-top:16px;font-size:12.5px;color:var(--dim);display:flex;gap:8px;align-items:baseline}
+  .curve b{color:var(--dim);font-weight:600}
+
+  /* ---------- console ---------- */
+  section.console{padding:8px 0 24px}
+  .panel{background:linear-gradient(160deg,var(--surface),var(--surface2));border:1px solid var(--line);
+    border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+  .panel .bar{background:var(--surface2);color:#fff;padding:12px 18px;display:flex;
+    align-items:center;gap:10px;font-family:var(--mono);font-size:12px;border-bottom:1px solid var(--line2)}
+  .dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;display:block}
+  .dots i:nth-child(1){background:#ff5f56}.dots i:nth-child(2){background:#ffbd2e}.dots i:nth-child(3){background:#27c93f}
+  .bar .ttl{color:var(--muted)}
+  .panel .body{padding:22px}
+  .prompt{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+  .inputwrap{flex:1;min-width:280px;position:relative;display:flex;align-items:center;
+    border:1.5px solid var(--line);border-radius:12px;background:var(--surface2);transition:border-color .15s}
+  .inputwrap:focus-within{border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-t)}
+  .inputwrap .chev{font-family:var(--mono);color:var(--ai);font-weight:700;padding:0 4px 0 14px;font-size:15px}
+  .inputwrap input{flex:1;border:0;outline:0;background:transparent;padding:14px 12px 14px 4px;
+    font-family:var(--mono);font-size:14.5px;color:var(--ink)}
+  .inputwrap input::placeholder{color:var(--muted)}
+  button.run{border:0;border-radius:12px;background:linear-gradient(120deg,var(--ai),var(--ai2));color:#fff;font-weight:700;
+    font-size:14.5px;padding:0 26px;cursor:pointer;display:flex;align-items:center;gap:8px;
+    transition:transform .12s,box-shadow .2s;box-shadow:0 6px 20px rgba(91,140,255,.32)}
+  button.run:hover{box-shadow:0 8px 26px rgba(91,140,255,.48);transform:translateY(-1px)}
+  button.run:active{transform:translateY(1px)}
+  button.run:disabled{background:var(--slate);cursor:default;box-shadow:none}
+  button.run svg{width:16px;height:16px}
+  .picks{margin-top:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--dim)}
+  .picks .lbl{font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .chip{border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:6px 13px;
+    font-family:var(--mono);font-size:12px;color:var(--dim);cursor:pointer;transition:all .12s}
+  .chip:hover{border-color:var(--ai);color:#fff;background:var(--ai-t)}
+  .chip .star{color:var(--warn)}
+
+  /* ---------- pipeline mesh + run log ---------- */
+  .mesh-wrap{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:20px}
+  .mesh-col,.runlog-col{background:linear-gradient(160deg,var(--surface),var(--surface2));border-radius:18px;
+    border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
+  .mesh-head{padding:18px 20px 4px;color:var(--ink)}
+  .mesh-head b{font-size:14px;letter-spacing:.01em}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:7px;
+    box-shadow:0 0 0 0 rgba(51,209,126,.6);animation:pulse-dot 1.8s infinite}
+  @keyframes pulse-dot{0%{box-shadow:0 0 0 0 rgba(51,209,126,.55)}70%{box-shadow:0 0 0 6px rgba(51,209,126,0)}100%{box-shadow:0 0 0 0 rgba(51,209,126,0)}}
+  .mesh-sub{display:block;margin-top:6px;font-size:12px;color:var(--dim);line-height:1.5;max-width:44ch}
+
+  .mesh-diagram{position:relative;height:340px;margin-top:6px}
+  .mesh-lines{position:absolute;inset:0;width:100%;height:100%}
+  .mesh-lines line{stroke:var(--line);stroke-width:1.6;transition:stroke .3s,stroke-width .3s}
+  .mesh-lines line.active{stroke:var(--ai);stroke-width:2.6}
+
+  .mesh-node{position:absolute;transform:translate(-50%,-50%);text-align:center;width:114px;cursor:default}
+  .mesh-node .node-ic{width:46px;height:46px;border-radius:50%;background:var(--surface2);border:1.6px solid var(--line);
+    display:grid;place-items:center;margin:0 auto 8px;color:var(--muted);transition:all .35s}
+  .mesh-node .node-ic svg{width:19px;height:19px}
+  .mesh-node.big .node-ic{width:60px;height:60px;background:linear-gradient(160deg,#1b2846,#131c34)}
+  .mesh-node.big .node-ic svg{width:25px;height:25px}
+  .mesh-node .node-label{font-size:12px;font-weight:700;color:var(--ink)}
+  .mesh-node .node-sub{font-size:9.5px;font-family:var(--mono);color:var(--muted);margin-top:1px}
+  .mesh-node.active .node-ic{border-color:var(--ai);color:#a8c4ff;
+    box-shadow:0 0 0 6px rgba(91,140,255,.16),0 0 26px rgba(91,140,255,.4);animation:node-pulse 1.4s infinite}
+  @keyframes node-pulse{50%{box-shadow:0 0 0 9px rgba(91,140,255,.1),0 0 30px rgba(91,140,255,.5)}}
+  .mesh-node.done .node-ic{border-color:var(--ok);color:#7be3a8;box-shadow:0 0 0 5px rgba(51,209,126,.14)}
+  .mesh-node.err .node-ic{border-color:var(--fail);color:#ff9a92;box-shadow:0 0 0 5px rgba(255,92,86,.16)}
+
+  .n-file{left:50%;top:12%} .n-extract{left:21%;top:54%} .n-host{left:50%;top:54%}
+  .n-ai{left:79%;top:54%} .n-report{left:50%;top:94%}
+
+  .runlog{padding:18px 20px;color:var(--ink);height:100%;display:flex;flex-direction:column}
+  .runlog-head{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+  .runlog-head b{letter-spacing:.01em}
+  .runlog-head .clock{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .runlog-ticket{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-family:var(--mono);font-size:12px}
+  .runlog-ticket span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+  .runlog-ticket .pill{flex:none;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:4px 10px;
+    border-radius:999px;background:var(--line);color:var(--dim)}
+  .runlog-ticket .pill.running{background:rgba(91,140,255,.18);color:#a8c4ff}
+  .runlog-ticket .pill.done{background:rgba(51,209,126,.16);color:#7be3a8}
+  .runlog-ticket .pill.err{background:rgba(255,92,86,.18);color:#ff9a92}
+  .runlog-feed{margin-top:14px;flex:1;overflow-y:auto;max-height:300px;display:flex;flex-direction:column;gap:8px}
+  .logline{border-left:3px solid var(--line);background:var(--surface2);border-radius:8px;padding:8px 11px 9px;font-size:11.8px}
+  .logline .lt{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .logline .lm{margin-top:3px;color:var(--dim);line-height:1.45}
+  .logline.ok{border-left-color:var(--ok)}
+  .logline.err{border-left-color:var(--fail)}
+  .logline.info{border-left-color:var(--ai)}
+
+  /* ---------- results ---------- */
+  #results{display:none;margin-top:28px}
+  #results.show{display:block;animation:fade .4s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .verdict{border-radius:16px;padding:22px 26px;display:flex;align-items:center;gap:18px;color:#fff;box-shadow:var(--shadow)}
+  .verdict.fail{background:linear-gradient(120deg,#ff5c56,#c23830)}
+  .verdict.warn{background:linear-gradient(120deg,#ffab3d,#d97e12)}
+  .verdict.ok{background:linear-gradient(120deg,#33d17e,#1f9c5c)}
+  .verdict .vic{width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.2);
+    display:grid;place-items:center;flex:none;font-size:24px;font-weight:800}
+  .verdict h2{font-size:23px;font-weight:800;letter-spacing:-.01em}
+  .verdict p{margin:3px 0 0;font-size:13.5px;opacity:.94}
+  .prov{margin:12px 2px 0;font-size:12px;color:var(--muted);font-family:var(--mono)}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+  .kpi{background:linear-gradient(160deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:13px;padding:15px 17px;
+    border-left:3px solid var(--line);box-shadow:var(--shadow)}
+  .kpi .n{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1;color:var(--ink)}
+  .kpi .l{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-top:7px}
+  .kpi.fail{border-left-color:var(--fail)}.kpi.fail .n{color:var(--fail)}
+  .kpi.warn{border-left-color:var(--warn)}.kpi.warn .n{color:var(--warn)}
+  .kpi.el{border-left-color:var(--slate)}
+  .kpi.ai{border-left-color:var(--ai)}.kpi.ai .n{color:var(--ai)}
+
+  /* two-lane compare */
+  .lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .lanebig{border-radius:14px;padding:18px 20px;color:#fff;box-shadow:var(--shadow)}
+  .lanebig.ai{background:linear-gradient(130deg,var(--ai),#3f6fd6)}
+  .lanebig.rule{background:linear-gradient(130deg,#3d4a6a,#242e47)}
+  .lanebig.score-fail{background:linear-gradient(130deg,#ff5c56,#c23830)}
+  .lanebig.score-warn{background:linear-gradient(130deg,#ffab3d,#d97e12)}
+  .lanebig.score-ok{background:linear-gradient(130deg,#33d17e,#1f9c5c)}
+  .lanebig.score-na{background:linear-gradient(130deg,#5f6f92,#3f4c68)}
+  .lanebig .lh{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.04em;opacity:.88}
+  .lanebig .ln{font-size:35px;font-weight:800;line-height:1.05;margin:5px 0 3px}
+  .lanebig .ls{font-size:12.5px;opacity:.92}
+  .samenote{margin-top:14px;font-size:13px;color:var(--dim);background:var(--ai-t);
+    border:1px solid rgba(91,140,255,.28);border-radius:11px;padding:12px 15px}
+  .samenote b{color:var(--ink)}
+
+  .lane-h{margin-top:26px;display:flex;align-items:center;gap:10px}
+  .lane-h .tag{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.04em;
+    color:#fff;padding:5px 11px;border-radius:7px}
+  .lane-h .tag.ai{background:var(--ai)}.lane-h .tag.rule{background:var(--slate)}
+  .lane-h .cnt{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+
+  .find{background:linear-gradient(160deg,var(--surface),var(--surface2));border:1px solid var(--line);border-left:3px solid var(--line);
+    border-radius:11px;padding:13px 16px;margin-top:10px;box-shadow:var(--shadow)}
+  .find.fail{border-left-color:var(--fail)}.find.warn{border-left-color:var(--warn)}
+  .find.info{border-left-color:var(--ai)}.find.ok{border-left-color:var(--ok)}
+  .find .frow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .find .ft{font-weight:700;font-size:13.5px;color:var(--ink)}
+  .find .fd{font-size:12.5px;color:var(--dim);margin-top:4px;line-height:1.5}
+  .badge{font-family:var(--mono);font-size:9px;font-weight:800;letter-spacing:.05em;
+    padding:3px 8px;border-radius:6px;flex:none;white-space:nowrap}
+  .badge.fail{background:var(--fail-t);color:var(--fail)}
+  .badge.warn{background:var(--warn-t);color:var(--warn)}
+  .badge.info{background:var(--ai-t);color:var(--ai)}
+  .badge.ok{background:var(--ok-t);color:var(--ok)}
+  .more{font-size:12.5px;color:var(--ai);cursor:pointer;font-family:var(--mono);margin-top:12px;display:inline-block}
+
+  .outputs{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+  .obtn{flex:1;min-width:220px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(160deg,var(--surface),var(--surface2));
+    padding:16px 18px;display:flex;align-items:center;gap:13px;text-decoration:none;color:var(--ink);
+    box-shadow:var(--shadow);transition:border-color .15s,transform .05s}
+  .obtn:hover{border-color:var(--ai);transform:translateY(-2px)}
+  .obtn .oi{width:40px;height:40px;border-radius:10px;background:var(--ai-t);color:var(--ai);display:grid;place-items:center;flex:none;border:1px solid rgba(91,140,255,.3)}
+  .obtn .oi svg{width:20px;height:20px}
+  .obtn .oh{font-weight:700;font-size:14px}.obtn .os{font-size:12px;color:var(--dim)}
+
+  .err{background:var(--fail-t);border:1px solid rgba(255,92,86,.35);color:#ffb3ae;border-radius:12px;
+    padding:15px 17px;margin-top:18px;font-size:13.5px;display:none}
+  .err.show{display:block}
+  .err pre{white-space:pre-wrap;font-family:var(--mono);font-size:11.5px;margin:8px 0 0;color:#ff9a92}
+
+  /* ---------- seven steps ---------- */
+  section.seven{padding:40px 0 16px}
+  .seven h2{font-size:23px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+  .seven .sub{color:var(--dim);font-size:14.5px;margin:9px 0 22px;max-width:66ch}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:15px;background:linear-gradient(160deg,var(--surface),var(--surface2));box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;min-width:820px;font-size:12.5px}
+  thead th{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.03em;
+    color:var(--dim);font-weight:700;text-align:center;padding:13px 7px;border-bottom:1px solid var(--line);
+    background:var(--surface2);line-height:1.3}
+  thead th:first-child{text-align:left;padding-left:18px}
+  tbody td{padding:12px 7px;border-bottom:1px solid var(--line2);text-align:center;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(255,255,255,.025)}
+  td.v{text-align:left;padding-left:18px;font-family:var(--mono);font-weight:700;white-space:nowrap;color:var(--ink)}
+  td.v small{display:block;font-family:var(--sans);font-weight:400;font-style:italic;color:var(--muted);font-size:11px;margin-top:1px}
+  tr.ours td{background:var(--ai-t)}
+  tr.ours td.v{color:var(--ai)}
+  .dot{width:13px;height:13px;border-radius:50%;display:inline-block;border:1.6px solid var(--slate)}
+  .dot.none{border-color:var(--muted);background:transparent}
+  .dot.half{background:linear-gradient(90deg,var(--slate) 50%,transparent 50%)}
+  .dot.full{background:var(--slate)}
+  tr.ours .dot{border-color:var(--ai);background:var(--ai)}
+  .legend{display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+
+  footer{margin-top:48px;padding:24px 0 44px;border-top:1px solid var(--line);color:var(--dim);font-size:11.5px;font-family:var(--mono);line-height:1.7}
+
+  @media(max-width:760px){
+    .valuegrid{grid-template-columns:1fr}
+    .kpis{grid-template-columns:1fr 1fr}
+    .lanes{grid-template-columns:1fr}
+    .mesh-wrap{grid-template-columns:1fr}
+    .mesh-diagram{height:300px}
+    .secnav{width:100%;order:3;gap:16px;font-size:12px}
+    .brandrow{gap:10px}
+  }
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap"><div class="brandrow">
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/><circle cx="12" cy="10" r="1.4" fill="#fff" stroke="none"/></svg></div>
+    <div><div class="name">AI IFC Auditor</div><div class="sub">deterministic rules + AI reasoning</div></div>
+  </div>
+  <nav class="secnav">
+    <a href="#overview" class="active">Overview</a>
+    <a href="#live-demo">Live Demo</a>
+    <a href="#seven">Why We're Different</a>
+  </nav>
+  <div class="poc">PROOF OF CONCEPT</div>
+</div></div></header>
+
+<section class="hero page active" id="overview"><div class="wrap">
+  <div class="eyebrow">Catch it in the model — not on site</div>
+  <h1 class="head">Find the data gaps a fixed checker <em>can't see</em>, before they cost you.</h1>
+  <p class="lede">Drop in an IFC model and get a two-lane audit: a deterministic rule engine for the checks
+     everyone codes for, plus AI reasoning over every element type the rules were never written for —
+     beams, slabs, roofs, railings, stairs. The issues that normally surface on site, flagged at stage one.</p>
+
+  <div class="valuegrid">
+    <div class="vcard">
+      <div class="vh"><div class="vi money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div><div class="vt">Saves money</div></div>
+      <p>A missing fire rating or load path caught in the model is a change order avoided on site — where the same fix costs many times more.</p>
+    </div>
+    <div class="vcard">
+      <div class="vh"><div class="vi time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="vt">Saves time</div></div>
+      <p>Seconds to audit a full multi-storey model against dozens of checks — versus days of opening property sheets element by element.</p>
+    </div>
+    <div class="vcard">
+      <div class="vh"><div class="vi effort"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg></div><div class="vt">Saves effort</div></div>
+      <p>One instruction. No checklist to maintain, no per-element clicking — and it generalises to element types no one wrote a rule for.</p>
+    </div>
+  </div>
+  <p class="curve"><b>Why early matters:</b>&nbsp;the cost of fixing a defect climbs at every stage — model → tender → construction → handover. This is the cheapest stage to catch it.</p>
+</div></section>
+
+<section class="console page" id="live-demo"><div class="wrap">
+  <div class="panel">
+    <div class="bar"><div class="dots"><i></i><i></i><i></i></div><span class="ttl">audit console — powered by the live pipeline</span></div>
+    <div class="body">
+      <div class="prompt">
+        <label class="inputwrap">
+          <span class="chev">&gt;</span>
+          <input id="cmd" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="Audit Architecture Design 5.ifc" value="Audit Architecture Design 5.ifc">
+        </label>
+        <button class="run" id="runbtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z"/></svg>
+          Run Audit
+        </button>
+      </div>
+      <div class="picks">
+        <span class="lbl">Try:</span>
+        <span id="pickzone"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="mesh-wrap" id="meshWrap">
+    <div class="mesh-col">
+      <div class="mesh-head">
+        <span class="live-dot"></span><b>The Pipeline</b>
+        <span class="mesh-sub">The automation host at the centre — orbs light up as the run touches each stage. Hover for what each one does.</span>
+      </div>
+      <div class="mesh-diagram">
+        <svg class="mesh-lines" viewBox="0 0 600 460" preserveAspectRatio="none">
+          <line id="ln-file" x1="300" y1="248" x2="300" y2="55"/>
+          <line id="ln-extract" x1="300" y1="248" x2="126" y2="248"/>
+          <line id="ln-ai" x1="300" y1="248" x2="474" y2="248"/>
+          <line id="ln-report" x1="300" y1="248" x2="300" y2="432"/>
+        </svg>
+        <div class="mesh-node n-file" id="node-file" title="The .ifc file you pick. Its selection is what starts the run.">
+          <div class="node-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>
+          <div class="node-label">IFC File</div><div class="node-sub">source</div>
+        </div>
+        <div class="mesh-node n-extract" id="node-extract" title="extract.py — hand-written STEP parser reads the raw file into facts.json + model.json. No external IFC library.">
+          <div class="node-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></div>
+          <div class="node-label">Extract &amp; Parse</div><div class="node-sub">extract.py</div>
+        </div>
+        <div class="mesh-node n-host big" id="node-host" title="server.py — the automation host. Runs every step server-side; nothing executes on a laptop.">
+          <div class="node-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+          <div class="node-label">Automation Host</div><div class="node-sub">server.py</div>
+        </div>
+        <div class="mesh-node n-ai" id="node-ai" title="Claude reasons over every element the rule engine has no checks for — cached if reviewed before, called live otherwise.">
+          <div class="node-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.2 6.6 6.8.2-5.4 4.2 2 6.5-5.6-4-5.6 4 2-6.5-5.4-4.2 6.8-.2z"/></svg></div>
+          <div class="node-label">AI Reasoning</div><div class="node-sub">Claude · Sonnet</div>
+        </div>
+        <div class="mesh-node n-report" id="node-report" title="rules.py merges both lanes and runs the deterministic checks; report.py renders the PDF from the merged result.">
+          <div class="node-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 3V2h6v1"/><path d="M9 12.5l2 2 4-4.5"/></svg></div>
+          <div class="node-label">Rule Engine + Report</div><div class="node-sub">rules.py &rarr; report.py</div>
+        </div>
+      </div>
+    </div>
+    <div class="runlog-col">
+      <div class="runlog">
+        <div class="runlog-head"><b>Run Log &middot; Host</b><span class="clock" id="clock"></span></div>
+        <div class="runlog-ticket"><span id="ticketName">&mdash;</span><span class="pill" id="ticketPill">IDLE</span></div>
+        <div class="runlog-feed" id="logFeed"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <div id="results">
+    <div id="verdict"></div>
+    <div class="prov" id="prov"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="lanes" id="readiness"></div>
+    <div class="lanes" id="lanes"></div>
+    <div id="samenote"></div>
+
+    <div class="lane-h"><span class="tag ai">AI REASONING</span><span class="cnt" id="aicnt"></span></div>
+    <div id="ailane"></div>
+
+    <div class="lane-h"><span class="tag rule">RULE ENGINE</span><span class="cnt" id="rulecnt"></span></div>
+    <div id="rulelane"></div>
+
+    <div class="outputs" id="outputs"></div>
+  </div>
+</div></section>
+
+<section class="seven page" id="seven"><div class="wrap">
+  <h2>Why this is different — scored against seven steps</h2>
+  <p class="sub">Not "who has AI." This is the exact pipeline you just watched run: parse raw IFC, rule-check the
+     known types, and let AI reason over everything the rules don't cover — kept in two honestly separate lanes.
+     No competitor combines all seven.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>Vendor</th><th>Parses<br>raw IFC</th><th>Fact<br>layer</th><th>Rule-checks<br>known types</th>
+        <th>AI reasons<br>on gaps</th><th>Two-lane<br>provenance</th><th>Auto report<br>+ viewer</th><th>Runs<br>unattended</th>
+      </tr></thead>
+      <tbody id="sevenbody"></tbody>
+    </table>
+  </div>
+  <div class="legend">
+    <span><span class="dot full"></span> confirmed</span>
+    <span><span class="dot half"></span> partial / different scope</span>
+    <span><span class="dot none"></span> not found</span>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  AI IFC Auditor (proof of concept) — deterministic rule engine + AI-reasoned findings. The deterministic
+  lane runs live on every audit; the AI-reasoning lane shown here was produced by Claude Code for the demo
+  files. Not a substitute for sign-off by a qualified fire / structural engineer.
+</div></footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e;};
+
+// seven-steps data (mirrors the competitive analysis)
+const SEVEN = [
+  ['This tool','reference',[3,3,3,3,3,3,3],true],
+  ['Procore','CDE',[1,0,1,0,0,1,0]],
+  ['Oracle Aconex','CDE',[3,1,1,0,0,1,1]],
+  ['Autodesk','ACC / Assistant',[3,3,3,1,0,1,0]],
+  ['Bentley','iTwin / STAAD',[3,0,0,1,0,0,0]],
+  ['Solibri','Nemetschek',[3,3,3,1,0,1,1]],
+];
+function renderSeven(){
+  const tb=$('#sevenbody');
+  SEVEN.forEach(([v,sub,scores,ours])=>{
+    const tr=el('tr',ours?'ours':'');
+    tr.appendChild(el('td','v',`${v}${sub?`<small>${sub}</small>`:''}`));
+    scores.forEach(s=>{
+      const cls=s===3?'full':s===1?'half':'none';
+      const td=el('td'); td.appendChild(el('span','dot '+cls)); tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+}
+renderSeven();
+
+// ---- section nav: only the selected section's content shows, tab-style ----
+function showSection(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active', p.id===id));
+  document.querySelectorAll('.secnav a').forEach(a=>a.classList.toggle('active', a.getAttribute('href')==='#'+id));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.secnav a').forEach(a=>{
+  a.addEventListener('click', e=>{
+    e.preventDefault();
+    showSection(a.getAttribute('href').slice(1));
+  });
+});
+
+// ---- file list + quick picks ----
+let FILES=[];
+const STARRED=['Architecture Design 5.ifc','structural-beam.ifc','Hospital_A 1.ifc'];
+async function loadFiles(){
+  try{
+    const r=await fetch('/api/files'); const j=await r.json(); FILES=j.files||[];
+  }catch(e){ FILES=[]; }
+  const zone=$('#pickzone'); zone.innerHTML='';
+  const ordered=[...STARRED.filter(f=>FILES.includes(f)), ...FILES.filter(f=>!STARRED.includes(f))];
+  ordered.forEach(f=>{
+    const star=STARRED.includes(f)?'<span class="star">&#9733;</span> ':'';
+    const c=el('span','chip',star+f);
+    c.onclick=()=>{ $('#cmd').value='Audit '+f; runAudit(); };
+    zone.appendChild(c);
+  });
+}
+loadFiles();
+setTicket('—','IDLE');
+logAppend('Ready on the automation host. Pick a file above and click Run Audit.','info');
+
+// ---- parse "Audit X.ifc" -> resolved filename ----
+function resolveFile(text){
+  let t=(text||'').trim().replace(/^audit\s+/i,'').trim().replace(/^["']|["']$/g,'');
+  if(!t) return null;
+  // exact
+  if(FILES.includes(t)) return t;
+  // add .ifc
+  if(!/\.ifc$/i.test(t) && FILES.includes(t+'.ifc')) return t+'.ifc';
+  // case-insensitive
+  const low=t.toLowerCase();
+  let m=FILES.find(f=>f.toLowerCase()===low || f.toLowerCase()===low+'.ifc');
+  if(m) return m;
+  // partial contains
+  m=FILES.find(f=>f.toLowerCase().includes(low));
+  return m||t;  // fall through: let server report "not found"
+}
+
+// ---- live clock ----
+function tickClock(){
+  const c=$('#clock'); if(c) c.textContent=new Date().toLocaleTimeString();
+}
+tickClock(); setInterval(tickClock,1000);
+
+// ---- run log ----
+function logAppend(msg,cls){
+  const feed=$('#logFeed');
+  const line=el('div','logline '+(cls||'info'),
+    `<div class="lt"><span>${(cls||'INFO').toUpperCase()}</span><span>${new Date().toLocaleTimeString()}</span></div>
+     <div class="lm"></div>`);
+  line.querySelector('.lm').textContent=msg;
+  feed.appendChild(line);
+  feed.scrollTop=feed.scrollHeight;
+}
+function setTicket(name,pillText,pillCls){
+  $('#ticketName').textContent=name;
+  const p=$('#ticketPill'); p.textContent=pillText; p.className='pill'+(pillCls?' '+pillCls:'');
+}
+
+// ---- pipeline mesh animation ----
+// Cosmetic staging: the real pipeline runs server-side as one request/response
+// (no incremental progress events), so this reveals the four known stages on a
+// gentle timer while the request is in flight, then reconciles with the real
+// result the moment it lands.
+const STAGE_NODES=[['file','extract'],['ai'],['report'],['report']];
+const STAGE_LINES=[['ln-file','ln-extract'],['ln-ai'],['ln-report'],['ln-report']];
+const STAGE_LOG=[
+  'Parsing raw IFC & extracting facts + geometry…',
+  'AI reasoning over every element the rule engine has no checks for…',
+  'Rule engine — deterministic checks & merging both lanes…',
+  'Rendering the multi-page PDF report…'
+];
+function meshReset(){
+  document.querySelectorAll('.mesh-node').forEach(n=>n.classList.remove('active','done','err'));
+  document.querySelectorAll('.mesh-lines line').forEach(l=>l.classList.remove('active'));
+  $('#logFeed').innerHTML='';
+}
+function meshStage(stage){
+  document.getElementById('node-host').classList.add('active');
+  STAGE_NODES.slice(0,stage).flat().forEach(k=>{
+    document.getElementById('node-'+k).classList.remove('active');
+    document.getElementById('node-'+k).classList.add('done');
+  });
+  STAGE_NODES[stage].forEach(k=>document.getElementById('node-'+k).classList.add('active'));
+  STAGE_LINES.slice(0,stage).flat().forEach(id=>document.getElementById(id).classList.remove('active'));
+  STAGE_LINES[stage].forEach(id=>document.getElementById(id).classList.add('active'));
+  logAppend(STAGE_LOG[stage],'info');
+}
+function meshFinish(ok){
+  document.querySelectorAll('.mesh-node').forEach(n=>{
+    n.classList.remove('active');
+    n.classList.add(ok?'done':'err');
+  });
+  document.querySelectorAll('.mesh-lines line').forEach(l=>l.classList.remove('active'));
+}
+
+// ---- group rule findings (parity with the PDF's grouping) ----
+const PLURAL_OVERRIDE={stairflight:'stair flights',flowsegment:'flow segments',sanitary:'sanitary fixtures'};
+function pluralKind(kind,n){ if(n===1) return kind; return PLURAL_OVERRIDE[kind]||kind+'s'; }
+let ELEMENT_KINDS={};
+function groupFindings(items){
+  const groups={};
+  items.forEach(f=>{ const k=f.level+'|'+f.detail; (groups[k]=groups[k]||[]).push(f); });
+  const out=[];
+  Object.values(groups).forEach(members=>{
+    if(members.length===1){ out.push({...members[0],count:1}); return; }
+    // derive the element noun from the actual kinds (matches the PDF: "57 walls", "18 doors")
+    const ids=members.flatMap(m=>m.element_ids||[]);
+    const kinds=[...new Set(ids.map(i=>ELEMENT_KINDS[String(i)]).filter(Boolean))];
+    const noun = kinds.length===1 ? pluralKind(kinds[0],members.length) : 'elements';
+    // shared suffix after " — "? (e.g. "57 walls — no fire rating recorded")
+    const parts=members.map(m=>m.title.split(' — '));
+    const haveSuffix=parts.every(p=>p.length>1);
+    const suffixes=haveSuffix?[...new Set(parts.map(p=>p[p.length-1]))]:[];
+    let title;
+    if(haveSuffix && suffixes.length===1) title=`${members.length} ${noun} — ${suffixes[0]}`;
+    else title=`${members[0].title} (+${members.length-1} more)`;
+    out.push({level:members[0].level,title,detail:members[0].detail,count:members.length});
+  });
+  const ord={fail:0,warn:1,ok:2,info:3};
+  out.sort((a,b)=>(ord[a.level]??9)-(ord[b.level]??9));
+  return out;
+}
+function findCard(f){
+  const badge={fail:'CRITICAL',warn:'WARNING',ok:'PASS',info:'NOTE'}[f.level]||'NOTE';
+  return el('div','find '+f.level,
+    `<div class="frow"><div><div class="ft">${esc(f.title)}</div><div class="fd">${esc(f.detail)}</div></div>
+     <span class="badge ${f.level}">${badge}</span></div>`);
+}
+function esc(s){return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+// ---- render results ----
+function renderResults(d){
+  const a=d.audit;
+  ELEMENT_KINDS=d.element_kinds||{};
+  const rf=(a.rule_findings||[]).filter(f=>['fail','warn','ok'].includes(f.level));
+  const af=(a.ai_findings||[]);
+  const afReal=af.filter(f=>['fail','warn','ok'].includes(f.level));
+  const nf=[...rf,...af].filter(f=>f.level==='fail').length;
+  const nw=[...rf,...af].filter(f=>f.level==='warn').length;
+  const ne=Object.values(a.element_counts||{}).reduce((x,y)=>x+y,0);
+
+  const level=(a.verdict||'').startsWith('❌')?'fail':(a.verdict||'').startsWith('⚠')?'warn':'ok';
+  const head={fail:'NOT COMPLIANT',warn:'REVIEW NEEDED',ok:'PASSED'}[level];
+  const icon={fail:'✕',warn:'!',ok:'✓'}[level];
+  const plural=(n,w)=>`${n} ${w}${n!==1?'s':''}`;
+  const sub= level==='ok'? `No issues found across ${plural(ne,'element')} audited.`
+           : `${nf?plural(nf,'critical failure'):''}${nf&&nw?' · ':''}${nw?plural(nw,'warning'):''} across ${plural(ne,'element')} audited.`;
+
+  $('#verdict').innerHTML=`<div class="verdict ${level}"><div class="vic">${icon}</div>
+      <div><h2>${head}</h2><p>${sub} &nbsp;·&nbsp; ${esc(d.file)} &nbsp;·&nbsp; audited in ${d.elapsed}s</p></div></div>`;
+
+  const p=a.provenance||{};
+  $('#prov').innerHTML = (p.authoring_application||p.export_timestamp)
+    ? `File provenance (from the model's own header): ${p.authoring_application?('authored in '+esc(p.authoring_application)):''}${p.export_timestamp?(', exported '+esc(p.export_timestamp.slice(0,10))):''}.`
+    : '';
+
+  $('#kpis').innerHTML=
+    `<div class="kpi fail"><div class="n">${nf}</div><div class="l">Critical failures</div></div>
+     <div class="kpi warn"><div class="n">${nw}</div><div class="l">Warnings</div></div>
+     <div class="kpi el"><div class="n">${ne}</div><div class="l">Elements audited</div></div>
+     <div class="kpi ai"><div class="n">${afReal.length}</div><div class="l">AI-reasoned findings</div></div>`;
+
+  $('#lanes').innerHTML=
+    `<div class="lanebig ai"><div class="lh">AI REASONING &middot; Claude</div><div class="ln">${afReal.length}</div>
+       <div class="ls">Judgement on everything the rules can't see</div></div>
+     <div class="lanebig rule"><div class="lh">RULE ENGINE &middot; deterministic</div><div class="ln">${rf.length}</div>
+       <div class="ls">Fixed checks: doors, spaces, walls, windows + level association on every element</div></div>`;
+
+  const readinessCard=(label,data,noun)=>{
+    if(!data) return `<div class="lanebig score-na"><div class="lh">${label}</div><div class="ln">N/A</div>
+        <div class="ls">No ${noun} in this model to check</div></div>`;
+    const pct=data.score_pct, cls=pct<30?'score-fail':pct<70?'score-warn':'score-ok';
+    const missing=data.total_count-data.ready_count;
+    return `<div class="lanebig ${cls}"><div class="lh">${label}</div><div class="ln">${pct.toFixed(0)}%</div>
+        <div class="ls">${data.ready_count} of ${data.total_count} ${noun} carry real data &mdash; ${missing} do not</div></div>`;
+  };
+  $('#readiness').innerHTML=
+    readinessCard('DIGITAL TWIN READINESS &middot; COBie/FM', a.digital_twin_readiness, 'assets') +
+    readinessCard('EMBODIED CARBON DATA &middot; GWP/EPD', a.embodied_carbon_readiness, 'structural elements');
+
+  const ue=(a.unruled_elements||[]).map(e=>e.kind);
+  const uek=[...new Set(ue)];
+  $('#samenote').innerHTML = (afReal.length && uek.length)
+    ? `<div class="samenote"><b>Same file.</b> The rule engine has no checks for ${esc(uek.join(', '))}
+        (${ue.length} elements total). Every AI finding came from reasoning about what these elements
+        <b>should</b> contain — not a fixed checklist.</div>` : '';
+
+  // AI lane (show all — it's the differentiator)
+  const aiBox=$('#ailane'); aiBox.innerHTML='';
+  $('#aicnt').textContent=`${af.length} finding(s) · Claude, no rule needed`;
+  if(af.length) af.forEach(f=>aiBox.appendChild(findCard(f)));
+  else aiBox.appendChild(el('div','find info','<div class="fd">No AI-reasoning cache for this file in the demo build — the rule lane below still ran live.</div>'));
+
+  // Rule lane (grouped, collapsible)
+  const grouped=groupFindings(rf);
+  const ruleBox=$('#rulelane'); ruleBox.innerHTML='';
+  $('#rulecnt').textContent=`${rf.length} finding(s) · deterministic Python`;
+  const FIRST=6;
+  grouped.slice(0,FIRST).forEach(f=>ruleBox.appendChild(findCard(f)));
+  if(grouped.length>FIRST){
+    const rest=el('div'); rest.style.display='none';
+    grouped.slice(FIRST).forEach(f=>rest.appendChild(findCard(f)));
+    ruleBox.appendChild(rest);
+    const more=el('span','more',`+ show ${grouped.length-FIRST} more grouped findings`);
+    more.onclick=()=>{rest.style.display='block';more.remove();};
+    ruleBox.appendChild(more);
+  }
+  if(!grouped.length) ruleBox.appendChild(el('div','find ok','<div class="fd">No rule-based issues — or no rule exists yet for this file\'s element types. See AI Reasoning above.</div>'));
+
+  // outputs
+  const out=$('#outputs'); out.innerHTML='';
+  if(d.report_url){
+    const fname = 'AI-IFC-Audit — ' + d.file.replace(/\.ifc$/i,'') + '.pdf';
+    const dl=el('a','obtn',`<div class="oi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></div>
+      <div><div class="oh">Download PDF report</div><div class="os">Save the polished multi-page deliverable</div></div>`);
+    dl.href=d.report_url; dl.setAttribute('download', fname); out.appendChild(dl);
+  }
+  const vw=el('a','obtn',`<div class="oi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12v10M12 12L3 7"/></svg></div>
+    <div><div class="oh">3D model viewer</div><div class="os">Rotate the model, findings side-by-side</div></div>`);
+  vw.href=d.viewer_url; vw.target='_blank'; out.appendChild(vw);
+
+  $('#results').classList.add('show');
+}
+
+// ---- run ----
+let busy=false;
+async function runAudit(){
+  if(busy) return;
+  const file=resolveFile($('#cmd').value);
+  if(!file){ showError('Type a file, e.g. "Audit Architecture Design 5.ifc".'); return; }
+  busy=true; $('#runbtn').disabled=true;
+  $('#err').classList.remove('show'); $('#results').classList.remove('show');
+  meshReset(); setTicket(file,'RUNNING','running');
+  logAppend('Received request — auditing '+file+' on the automation host.','info');
+  const t0=performance.now();
+  // gentle staged reveal while the real request runs — the server answers once,
+  // in one response, so this mirrors its known stages rather than true progress
+  let stage=0; meshStage(0);
+  const timer=setInterval(()=>{ if(stage<3){stage++;meshStage(stage);} },900);
+  try{
+    const r=await fetch('/api/audit?file='+encodeURIComponent(file));
+    const d=await r.json();
+    clearInterval(timer);
+    const secs=((performance.now()-t0)/1000).toFixed(1);
+    if(!d.ok){
+      meshFinish(false); setTicket(file,'FAILED','err');
+      logAppend((d.error||'Audit failed.').split('\n')[0]+' ('+secs+'s)','err');
+      showError(d.error||'Audit failed.', d);
+    } else {
+      meshFinish(true); setTicket(file,'DONE','done');
+      const verdict=(d.audit.verdict||'').replace(/^[^\s]+\s*/,'');
+      logAppend(verdict+' ('+secs+'s)', d.audit.verdict?.startsWith('❌')?'err':'ok');
+      renderResults(d);
+    }
+  }catch(e){
+    clearInterval(timer); meshFinish(false); setTicket(file,'FAILED','err');
+    logAppend('Could not reach the audit server. Is server.py running?','err');
+    showError('Could not reach the audit server. Is server.py running?\n'+e);
+  }
+  busy=false; $('#runbtn').disabled=false;
+}
+function showError(msg,d){
+  const box=$('#err'); box.classList.add('show');
+  box.innerHTML=`<b>${esc(msg.split('\n')[0])}</b>`+
+    (msg.includes('\n')?`<pre>${esc(msg.split('\n').slice(1).join('\n'))}</pre>`:'');
+}
+
+$('#runbtn').onclick=runAudit;
+$('#cmd').addEventListener('keydown',e=>{if(e.key==='Enter')runAudit();});
+</script>
+</body></html>
